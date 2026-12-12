@@ -179,6 +179,73 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void askGemini(String gkey, String messagesJson) {
+        HttpURLConnection c = null;
+        try {
+            JSONArray msgs = new JSONArray(messagesJson);
+            JSONArray contents = new JSONArray();
+            for (int i = 0; i < msgs.length(); i++) {
+                JSONObject m = msgs.getJSONObject(i);
+                String role = "assistant".equals(m.getString("role")) ? "model" : "user";
+                contents.put(new JSONObject()
+                    .put("role", role)
+                    .put("parts", new JSONArray().put(new JSONObject().put("text", m.getString("content")))));
+            }
+            JSONObject body = new JSONObject();
+            body.put("systemInstruction", new JSONObject()
+                .put("parts", new JSONArray().put(new JSONObject().put("text", SYSTEM_PROMPT))));
+            body.put("contents", contents);
+            body.put("generationConfig", new JSONObject().put("maxOutputTokens", 2000));
+
+            c = (HttpURLConnection) new URL(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(60000);
+            c.setDoOutput(true);
+            c.setRequestProperty("content-type", "application/json");
+            c.setRequestProperty("x-goog-api-key", gkey);
+            OutputStream os = c.getOutputStream();
+            os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            os.close();
+
+            int code = c.getResponseCode();
+            InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+
+            JSONObject res = new JSONObject(sb.toString());
+            if (code >= 400) {
+                String msg = res.optJSONObject("error") != null
+                    ? res.getJSONObject("error").optString("message", "Request failed")
+                    : "Request failed";
+                js("onAskError(" + JSONObject.quote(msg) + ")");
+                return;
+            }
+            StringBuilder text = new StringBuilder();
+            JSONArray cands = res.optJSONArray("candidates");
+            if (cands != null && cands.length() > 0) {
+                JSONObject content = cands.getJSONObject(0).optJSONObject("content");
+                JSONArray parts = content == null ? null : content.optJSONArray("parts");
+                if (parts != null) {
+                    for (int i = 0; i < parts.length(); i++) text.append(parts.getJSONObject(i).optString("text", ""));
+                }
+            }
+            if (text.length() == 0) {
+                js("onAskError(" + JSONObject.quote("No answer received. Try again.") + ")");
+                return;
+            }
+            js("onReply(" + JSONObject.quote(text.toString()) + ")");
+        } catch (Exception e) {
+            js("onAskError(" + JSONObject.quote("No connection. Check your internet and try again.") + ")");
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private static String fail(String err) {
         return "{\"ok\":false,\"err\":\"" + err + "\"}";
     }
@@ -262,7 +329,17 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasKey() {
-            return !prefs.getString("key", "").isEmpty();
+            return !prefs.getString("key", "").isEmpty() || !prefs.getString("gkey", "").isEmpty();
+        }
+
+        @JavascriptInterface
+        public boolean hasGeminiKey() {
+            return !prefs.getString("gkey", "").isEmpty();
+        }
+
+        @JavascriptInterface
+        public void saveGeminiKey(String key) {
+            prefs.edit().putString("gkey", key == null ? "" : key.trim()).apply();
         }
 
         @JavascriptInterface
@@ -429,6 +506,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void ask(final String messagesJson) {
             new Thread(() -> {
+                String gkey = prefs.getString("gkey", "");
+                if (!gkey.isEmpty()) {
+                    askGemini(gkey, messagesJson);
+                    return;
+                }
                 String key = prefs.getString("key", "");
                 if (key.isEmpty()) {
                     js("onAskError(" + JSONObject.quote("Add your API key in settings first.") + ")");
