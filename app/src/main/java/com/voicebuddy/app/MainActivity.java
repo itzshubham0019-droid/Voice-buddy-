@@ -2,8 +2,6 @@ package com.voicebuddy.app;
 
 import android.Manifest;
 import android.app.Activity;
-import ai.picovoice.porcupine.Porcupine;
-import ai.picovoice.porcupine.PorcupineManager;
 import android.app.SearchManager;
 import android.content.Context;
 import android.media.AudioManager;
@@ -59,7 +57,6 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private SharedPreferences prefs;
-    private PorcupineManager porcupine;
     private boolean wakeActive = false;
     private boolean handsFree = false;
 
@@ -108,10 +105,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopWake();
-        if (porcupine != null) {
-            try { porcupine.delete(); } catch (Exception e) { /* ignore */ }
-            porcupine = null;
-        }
         if (recognizer != null) recognizer.destroy();
         if (tts != null) { tts.stop(); tts.shutdown(); }
         super.onDestroy();
@@ -144,42 +137,10 @@ public class MainActivity extends Activity {
 
     private void startWake() {
         if (!handsFree || wakeActive) return;
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
-        String key = prefs.getString("pvkey", "");
-        if (key.isEmpty()) {
-            js("onWakeError(" + JSONObject.quote("Add your Picovoice key in Settings first.") + ")");
-            return;
-        }
-        try {
-            if (porcupine == null) {
-                PorcupineManager.Builder b = new PorcupineManager.Builder().setAccessKey(key);
-                if (assetExists("buddy.ppn")) b.setKeywordPath("buddy.ppn");
-                else b.setKeyword(Porcupine.BuiltInKeyword.JARVIS);
-                porcupine = b.build(getApplicationContext(), keywordIndex -> runOnUiThread(() -> {
-                    if (!wakeActive) return;
-                    stopWake();
-                    try {
-                        new ToneGenerator(AudioManager.STREAM_MUSIC, 80).startTone(ToneGenerator.TONE_PROP_BEEP, 150);
-                    } catch (Exception e) { /* no beep */ }
-                    js("onWake()");
-                }));
-            }
-            porcupine.start();
-            wakeActive = true;
-        } catch (Exception e) {
-            if (porcupine != null) {
-                try { porcupine.delete(); } catch (Exception ex) { /* ignore */ }
-                porcupine = null;
-            }
-            wakeActive = false;
-            js("onWakeError(" + JSONObject.quote("Wake word failed: " + e.getMessage()) + ")");
-        }
+        js("onWakeError(" + JSONObject.quote("Wake word is not included in this build yet.") + ")");
     }
 
     private void stopWake() {
-        if (porcupine != null && wakeActive) {
-            try { porcupine.stop(); } catch (Exception e) { /* ignore */ }
-        }
         wakeActive = false;
     }
 
@@ -367,13 +328,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveWakeKey(String key) {
             prefs.edit().putString("pvkey", key == null ? "" : key.trim()).apply();
-            runOnUiThread(() -> {
-                stopWake();
-                if (porcupine != null) {
-                    try { porcupine.delete(); } catch (Exception e) { /* ignore */ }
-                    porcupine = null;
-                }
-            });
         }
 
         @JavascriptInterface
