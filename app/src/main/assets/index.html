@@ -53,6 +53,7 @@ footer { display: flex; flex-direction: column; align-items: center; gap: 10px; 
 #orb[data-state="speaking"] { background: var(--haldi); box-shadow: 0 0 0 18px rgba(242,169,59,.3); }
 @keyframes pulse { 0%,100% { box-shadow: 0 0 0 8px rgba(244,241,232,.2); } 50% { box-shadow: 0 0 0 26px rgba(244,241,232,.06); } }
 @media (prefers-reduced-motion: reduce) { #orb[data-state="listening"] { animation: none; box-shadow: 0 0 0 18px rgba(244,241,232,.25); } }
+#hf { display: none; }
 .chip { border: 1.5px solid var(--haldi); background: transparent; color: var(--paper); font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 999px; }
 .chip[aria-pressed="true"] { background: var(--haldi); color: var(--ink); font-weight: 600; }
 button:focus-visible { outline: 3px solid var(--haldi); outline-offset: 2px; }
@@ -178,7 +179,6 @@ dialog .actions button.primary { background: var(--ink); color: var(--paper); }
 
   orb.addEventListener('click', function () {
     if (state === 'idle') {
-      if (!Android.hasKey()) { add('err', 'Add your API key in Settings first.'); return; }
       beginListening();
     } else if (state === 'listening') {
       Android.stopListening();
@@ -413,6 +413,11 @@ dialog .actions button.primary { background: var(--ink); color: var(--paper); }
       add('bot', r);
       setState('speaking');
       Android.speak(r, lang);
+      return;
+    }
+    if (!Android.hasKey()) {
+      add('err', 'To chat with Claude, add your API key in Settings. Commands like opening apps work without it.');
+      setState('idle');
       return;
     }
     history.push({ role: 'user', content: t });
