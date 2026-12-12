@@ -92,7 +92,10 @@ dialog .actions button.primary { background: var(--ink); color: var(--paper); }
 
 <dialog id="settings">
   <h2>Settings</h2>
-  <label for="key">Anthropic API key</label>
+  <label for="gkey">Free Gemini API key (recommended)</label>
+  <input id="gkey" type="password" autocomplete="off" placeholder="Paste Gemini key">
+  <p class="hint">Free at aistudio.google.com. If set, it is used instead of the Anthropic key.</p>
+  <label for="key">Anthropic API key (optional)</label>
   <input id="key" type="password" autocomplete="off" placeholder="sk-ant-...">
   <p class="hint">Stored only on this phone. Needed for the AI answers.</p>
   <label for="wkey">Picovoice key (for the wake word)</label>
@@ -416,7 +419,7 @@ dialog .actions button.primary { background: var(--ink); color: var(--paper); }
       return;
     }
     if (!Android.hasKey()) {
-      add('err', 'To chat with Claude, add your API key in Settings. Commands like opening apps work without it.');
+      add('err', 'To chat, add a free Gemini key (or an Anthropic key) in Settings. Commands like opening apps work without it.');
       setState('idle');
       return;
     }
@@ -452,6 +455,8 @@ dialog .actions button.primary { background: var(--ink); color: var(--paper); }
 
   // Settings
   document.getElementById('settingsBtn').addEventListener('click', function () {
+    document.getElementById('gkey').value = '';
+    document.getElementById('gkey').placeholder = Android.hasGeminiKey() ? 'Key saved. Type to replace.' : 'Paste Gemini key';
     document.getElementById('key').value = '';
     document.getElementById('key').placeholder = Android.hasKey() ? 'Key saved. Type to replace.' : 'sk-ant-...';
     document.getElementById('wkey').value = '';
@@ -462,6 +467,8 @@ dialog .actions button.primary { background: var(--ink); color: var(--paper); }
   document.getElementById('cancel').addEventListener('click', function () { dlg.close(); });
   document.getElementById('save').addEventListener('click', function () {
     var k = document.getElementById('key').value.trim();
+    var gk = document.getElementById('gkey').value.trim();
+    if (gk) Android.saveGeminiKey(gk);
     if (k) Android.saveKey(k);
     var wk = document.getElementById('wkey').value.trim();
     if (wk) Android.saveWakeKey(wk);
